@@ -231,48 +231,8 @@ fn find_mhrv_binary(app: &AppHandle) -> Result<PathBuf, String> {
         }
     }
 
-    // 3. Check app-data directory
-    if let Ok(app_dir) = crate::distribution::app_data_directory(app) {
-        let candidate = app_dir.join("mhrv").join(&binary_name);
-        if candidate.is_file() {
-            ensure_executable_permissions(&candidate);
-            return Ok(candidate);
-        }
-    }
-
-    // 4. Check development source path
-    let dev_path = PathBuf::from(r"D:\My Fucking Projects\Telegeram\src-tauri\resources\mhrv").join(&binary_name);
-    if dev_path.is_file() {
-        ensure_executable_permissions(&dev_path);
-        return Ok(dev_path);
-    }
-    let legacy_dev_path = PathBuf::from(r"D:\Telegeram\src-tauri\resources\mhrv").join(&binary_name);
-    if legacy_dev_path.is_file() {
-        ensure_executable_permissions(&legacy_dev_path);
-        return Ok(legacy_dev_path);
-    }
-
-    // 5. Check external release directory
-    let ext_path = PathBuf::from(r"D:\MasterHttpRelayVPN-RUST-main\releases").join(&binary_name);
-    if ext_path.is_file() {
-        ensure_executable_permissions(&ext_path);
-        return Ok(ext_path);
-    }
-
-    // 6. Check system PATH (especially useful on Linux/macOS)
-    if let Ok(path_var) = std::env::var("PATH") {
-        let separator = if cfg!(windows) { ';' } else { ':' };
-        for part in path_var.split(separator) {
-            let p = PathBuf::from(part).join(&binary_name);
-            if p.is_file() {
-                ensure_executable_permissions(&p);
-                return Ok(p);
-            }
-        }
-    }
-
     Err(format!(
-        "'{binary_name}' binary not found. Place '{binary_name}' in resources/mhrv/, in app data, or install it to your system PATH."
+        "'{binary_name}' binary not found in bundled Fardgram resources."
     ))
 }
 

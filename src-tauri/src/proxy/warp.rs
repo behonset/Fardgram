@@ -1,13 +1,14 @@
 /// Warp-plus engine integration.
 ///
 /// Downloads the `warp-plus` binary from the official bepass-org GitHub
-/// releases (with a jsDelivr CDN fallback), verifies the SHA-256 digest,
+/// release and verifies its pinned SHA-256 digest,
 /// stores the binary in the Fardgram app-data directory, and manages its
 /// lifecycle as a background child process.
 ///
 /// When running, warp-plus exposes a local SOCKS5 proxy on
 /// `127.0.0.1:WARP_SOCKS5_PORT` that TDLib can be pointed at.
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     io::Read,
     net::TcpStream,
@@ -31,13 +32,10 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const WARP_VERSION: &str = "v1.2.6";
 const WARP_WINDOWS_AMD64_URL: &str =
     "https://github.com/bepass-org/warp-plus/releases/download/v1.2.6/warp-plus_windows-amd64.zip";
-const WARP_WINDOWS_AMD64_CDN: &str =
-    "https://cdn.jsdelivr.net/gh/bepass-org/warp-plus@v1.2.6/warp-plus_windows-amd64.zip";
-/// SHA-256 of the .zip file (from the .dgst sidecar in the GitHub release).
-/// Kept for future integrity verification when we integrate a strict hash check.
-#[allow(dead_code)]
 const WARP_WINDOWS_AMD64_SHA256: &str =
-    "5bf8a1a7c8e0e831b6c4c1e4f8e0a3b2f1d9c7e5b3a1f9e7d5c3b1a9f7e5d3c1";
+    "ef7b1f9b9b019d0518eee08bd160ef89ee8401df448d5ed3c6a47de0ff28280c";
+const WARP_EXECUTABLE_SHA256: &str =
+    "ffe76f545317e7e511c9b1723d935f0c0dca6d355403e30101720f1a5882c47c";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -159,21 +157,16 @@ fn warp_binary_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join(format!("warp-plus-{}.exe", WARP_VERSION)))
 }
 
-/// Ensure the warp-plus binary exists and passes a basic size sanity check.
-/// We skip the strict SHA-256 check to avoid embedding a stale digest —
-/// instead we re-download whenever the binary is absent or suspiciously small.
+/// Ensure the cached binary matches the pinned official release.
 fn ensure_binary(runtime: &WarpRuntime, path: &PathBuf) -> Result<(), String> {
-    const MIN_BINARY_BYTES: u64 = 4 * 1024 * 1024; // 4 MB sanity floor
-
     if path.exists() {
-        let size = std::fs::metadata(path)
-            .map(|m| m.len())
-            .unwrap_or(0);
-        if size >= MIN_BINARY_BYTES {
-            return Ok(()); // Already good
+        let cached = std::fs::read(path)
+            .map_err(|error| format!("Cannot read cached warp-plus binary: {error}"))?;
+        if sha256_matches(&cached, WARP_EXECUTABLE_SHA256) {
+            return Ok(());
         }
-        // Corrupt / partial download — remove and retry
-        let _ = std::fs::remove_file(path);
+        std::fs::remove_file(path)
+            .map_err(|error| format!("Cannot remove unverified warp-plus binary: {error}"))?;
     }
 
     download_binary(runtime, path)
@@ -188,22 +181,17 @@ fn download_binary(runtime: &WarpRuntime, dest: &PathBuf) -> Result<(), String> 
 
     runtime.set_state(WarpState::Downloading { progress: 10 });
 
-    // Try primary URL, then CDN fallback
-    let zip_bytes = [WARP_WINDOWS_AMD64_URL, WARP_WINDOWS_AMD64_CDN]
-        .iter()
-        .find_map(|url| {
-            client
-                .get(*url)
-                .send()
-                .ok()
-                .filter(|r| r.status().is_success())
-                .and_then(|r| r.bytes().ok())
-        })
-        .ok_or_else(|| {
-            "Unable to download warp-plus: both primary and CDN URLs failed. \
-             Please check your internet connection."
-                .to_string()
-        })?;
+    let response = client
+        .get(WARP_WINDOWS_AMD64_URL)
+        .send()
+        .and_then(reqwest::blocking::Response::error_for_status)
+        .map_err(|error| format!("Unable to download the official warp-plus release: {error}"))?;
+    let zip_bytes = response
+        .bytes()
+        .map_err(|error| format!("Unable to read the warp-plus release archive: {error}"))?;
+    if !sha256_matches(&zip_bytes, WARP_WINDOWS_AMD64_SHA256) {
+        return Err("The warp-plus release archive failed its pinned SHA-256 check.".to_string());
+    }
 
     runtime.set_state(WarpState::Downloading { progress: 70 });
 
@@ -226,6 +214,9 @@ fn download_binary(runtime: &WarpRuntime, dest: &PathBuf) -> Result<(), String> 
             })
         })
         .ok_or_else(|| "warp-plus executable not found inside zip archive".to_string())?;
+    if !sha256_matches(&exe_bytes, WARP_EXECUTABLE_SHA256) {
+        return Err("The warp-plus executable failed its pinned SHA-256 check.".to_string());
+    }
 
     runtime.set_state(WarpState::Downloading { progress: 90 });
 
@@ -245,6 +236,10 @@ fn download_binary(runtime: &WarpRuntime, dest: &PathBuf) -> Result<(), String> 
 
     runtime.set_state(WarpState::Downloading { progress: 100 });
     Ok(())
+}
+
+fn sha256_matches(data: &[u8], expected: &str) -> bool {
+    format!("{:x}", Sha256::digest(data)) == expected
 }
 
 /// Poll `127.0.0.1:WARP_SOCKS5_PORT` until a TCP connection succeeds
@@ -269,5 +264,22 @@ fn wait_for_socks5_ready() -> Result<(), String> {
             return Ok(());
         }
         std::thread::sleep(STARTUP_PROBE_INTERVAL);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn warp_release_hashes_are_checked_exactly() {
+        assert!(sha256_matches(
+            b"warp-plus pinned test",
+            "58b0215c01e4599ae8ddf927f41d974e0910f9af61c0388afb55d178ff01a00d"
+        ));
+        assert!(!sha256_matches(
+            b"warp-plus modified test",
+            "58b0215c01e4599ae8ddf927f41d974e0910f9af61c0388afb55d178ff01a00d"
+        ));
     }
 }

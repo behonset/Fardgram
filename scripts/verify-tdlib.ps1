@@ -34,14 +34,25 @@ function Get-Sha256 {
 if ($metadata.commit -notmatch '^[0-9a-f]{40}$') {
     throw "TDLib metadata must pin a full lowercase Git commit."
 }
+if ($metadata.version -notmatch '^\d+\.\d+\.\d+$') {
+    throw "TDLib metadata must include a stable semantic version."
+}
 if ($metadata.vcpkgBaseline -ne $vcpkgManifest.'builtin-baseline') {
     throw "TDLib metadata and vcpkg.json use different vcpkg baselines."
 }
 
 $verifiedFiles = @()
 foreach ($runtime in $metadata.runtime) {
-    if ($runtime.sha256 -notmatch '^[0-9a-f]{64}$') {
+    $expectedSha256 = if ($runtime.PSObject.Properties.Name -contains "sha256") {
+        $runtime.sha256
+    } else {
+        $null
+    }
+    if ($expectedSha256 -and $expectedSha256 -notmatch '^[0-9a-f]{64}$') {
         throw "TDLib runtime metadata has an invalid SHA-256 for $($runtime.file)."
+    }
+    if ($RequirePinnedHashes -and -not $expectedSha256) {
+        throw "TDLib runtime metadata does not pin a SHA-256 for $($runtime.file)."
     }
     $runtimePath = Join-Path $resolvedRuntimeDirectory $runtime.file
     $licensePath = Join-Path $licensesDirectory $runtime.license
@@ -53,7 +64,7 @@ foreach ($runtime in $metadata.runtime) {
     }
     $file = Get-Item -LiteralPath $runtimePath
     $sha256 = Get-Sha256 -Path $runtimePath
-    if ($RequirePinnedHashes -and $sha256 -ne $runtime.sha256) {
+    if ($RequirePinnedHashes -and $sha256 -ne $expectedSha256) {
         throw "TDLib runtime dependency hash mismatch: $($runtime.file)"
     }
     $verifiedFiles += [ordered]@{
@@ -61,7 +72,7 @@ foreach ($runtime in $metadata.runtime) {
         component = $runtime.component
         size = $file.Length
         sha256 = $sha256
-        pinnedSha256 = $runtime.sha256
+        pinnedSha256 = $expectedSha256
         fileVersion = $file.VersionInfo.FileVersion
         license = "licenses/$($runtime.license)"
     }
@@ -69,6 +80,7 @@ foreach ($runtime in $metadata.runtime) {
 
 [ordered]@{
     repository = $metadata.repository
+    version = $metadata.version
     commit = $metadata.commit
     vcpkgBaseline = $metadata.vcpkgBaseline
     runtime = $verifiedFiles

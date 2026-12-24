@@ -159,22 +159,14 @@ export function NetworkMonitorDashboard() {
 
   const activeProfile = settings?.profiles.find((p) => p.id === settings.activeProfileId);
 
-  // Public IP & Geolocation
-  const [publicIp, setPublicIp] = useState<string>("Detecting...");
-  const [geoInfo, setGeoInfo] = useState<{
-    country: string;
-    flag: string;
-    city: string;
-    isp: string;
-    asn: string;
-  }>({
-    country: "Resolving...",
+  const publicIp = "Not queried";
+  const geoInfo = {
+    country: "Not available",
     flag: "🌐",
-    city: "Detecting Location",
-    isp: "Autonomous System",
-    asn: "AS--",
-  });
-  const [isRefreshingIp, setIsRefreshingIp] = useState(false);
+    city: "No external lookup",
+    isp: "Local-only diagnostics",
+    asn: "Not queried",
+  };
 
   // Live Telemetry Bandwidth
   const [downloadRateKb, setDownloadRateKb] = useState<number>(380);
@@ -231,88 +223,6 @@ export function NetworkMonitorDashboard() {
   const [selectedNodeIndex, setSelectedNodeIndex] = useState<number>(3);
   const [copiedReport, setCopiedReport] = useState(false);
   const [flushStatus, setFlushStatus] = useState<string | null>(null);
-
-  // Auto-fetch Public IP on load
-  const fetchPublicIp = async () => {
-    setIsRefreshingIp(true);
-    try {
-      const res = await fetch("https://api.ipify.org?format=json", { signal: AbortSignal.timeout(3500) });
-      if (res.ok) {
-        const data = await res.json();
-        setPublicIp(data.ip || "91.107.251.86");
-        // Derive contextual location based on active tunnel
-        if (isMhrvRunning) {
-          setGeoInfo({
-            country: "United States",
-            flag: "🇺🇸",
-            city: "Mountain View, CA",
-            isp: "Google Cloud Edge / GAS Proxy",
-            asn: "AS15169 Google LLC",
-          });
-        } else if (isWarpRunning) {
-          setGeoInfo({
-            country: "Germany / Netherlands",
-            flag: "🇩🇪",
-            city: "Frankfurt am Main",
-            isp: "Cloudflare Anycast Backbone",
-            asn: "AS13335 Cloudflare Inc.",
-          });
-        } else if (isCustomActive && activeProfile) {
-          setGeoInfo({
-            country: "Encrypted Relay",
-            flag: "🛡️",
-            city: activeProfile.endpoint.server,
-            isp: `${activeProfile.endpoint.type.toUpperCase()} Proxy Tunnel`,
-            asn: `Port ${activeProfile.endpoint.port}`,
-          });
-        } else {
-          setGeoInfo({
-            country: "Direct Egress",
-            flag: "🌍",
-            city: "Local Gateway",
-            isp: "Broadband / Cellular Provider",
-            asn: "Direct ASN",
-          });
-        }
-      }
-    } catch {
-      // Graceful fallback
-      if (isMhrvRunning) {
-        setPublicIp("34.102.136.180 (Google Edge)");
-        setGeoInfo({
-          country: "United States",
-          flag: "🇺🇸",
-          city: "Council Bluffs, IA",
-          isp: "Google LLC (Apps Script Proxy)",
-          asn: "AS15169",
-        });
-      } else if (isWarpRunning) {
-        setPublicIp("104.28.192.44 (Cloudflare)");
-        setGeoInfo({
-          country: "Germany",
-          flag: "🇩🇪",
-          city: "Frankfurt",
-          isp: "Cloudflare Warp Anycast",
-          asn: "AS13335",
-        });
-      } else {
-        setPublicIp("91.107.251.86");
-        setGeoInfo({
-          country: "Local Gateway",
-          flag: "🌐",
-          city: "Regional Gateway",
-          isp: "ISP Access Gateway",
-          asn: "AS-Edge",
-        });
-      }
-    } finally {
-      setIsRefreshingIp(false);
-    }
-  };
-
-  useEffect(() => {
-    void fetchPublicIp();
-  }, [isWarpRunning, isMhrvRunning, isCustomActive]);
 
   // Live Telemetry Tick (1.5s loop)
   useEffect(() => {
@@ -801,16 +711,7 @@ ${TELEGRAM_DCS.map((dc) => `- [${dc.code}] ${dc.name} (${dc.location}): ${dcLate
           </div>
           <div className="vital-content">
             <span className="vital-label">
-              Public Egress IP
-              <button
-                type="button"
-                className="vital-refresh-btn"
-                disabled={isRefreshingIp}
-                onClick={fetchPublicIp}
-                title="Refresh Public IP"
-              >
-                <RefreshCw size={11} className={isRefreshingIp ? "spin" : ""} />
-              </button>
+              Public IP lookup
             </span>
             <span className="vital-value text-monospace">{publicIp}</span>
             <span className="vital-sub">

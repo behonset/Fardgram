@@ -1,7 +1,6 @@
 param(
     [string]$DestinationRoot = "",
-    [string]$RuntimeDirectory = "",
-    [switch]$SkipPinnedArchiveCheck
+    [string]$RuntimeDirectory = ""
 )
 
 Set-StrictMode -Version Latest
@@ -18,7 +17,8 @@ if (-not $RuntimeDirectory) {
 }
 $resolvedDestinationRoot = [System.IO.Path]::GetFullPath($DestinationRoot)
 $resolvedRuntimeDirectory = [System.IO.Path]::GetFullPath($RuntimeDirectory)
-$archivePath = Join-Path $resolvedDestinationRoot $metadata.prebuilt.asset
+$archiveName = "tdlib-$($metadata.version)-windows-x64.zip"
+$archivePath = Join-Path $resolvedDestinationRoot $archiveName
 $checksumPath = "$archivePath.sha256"
 
 function Get-Sha256 {
@@ -34,12 +34,8 @@ function Get-Sha256 {
     }
 }
 
-if ($metadata.prebuilt.target -ne "x86_64-pc-windows-msvc") {
-    throw "Unsupported prebuilt TDLib target: $($metadata.prebuilt.target)"
-}
-& (Join-Path $PSScriptRoot "verify-tdlib.ps1") `
-    -RuntimeDirectory $resolvedRuntimeDirectory `
-    -RequirePinnedHashes | Out-Null
+$verification = & (Join-Path $PSScriptRoot "verify-tdlib.ps1") `
+    -RuntimeDirectory $resolvedRuntimeDirectory | ConvertFrom-Json
 $runtimePaths = @($metadata.runtime | ForEach-Object {
     Join-Path $resolvedRuntimeDirectory $_.file
 })
@@ -97,11 +93,12 @@ try {
 
     $runtimeMetadata = [ordered]@{
         schemaVersion = 1
+        version = $metadata.version
         repository = $metadata.repository
         commit = $metadata.commit
         vcpkgBaseline = $metadata.vcpkgBaseline
-        target = $metadata.prebuilt.target
-        runtime = $metadata.runtime
+        target = "x86_64-pc-windows-msvc"
+        runtime = $verification.runtime
     } | ConvertTo-Json -Depth 6
     $metadataEntry = $archive.CreateEntry(
         "RUNTIME-METADATA.json",
@@ -123,12 +120,9 @@ try {
 }
 
 $archiveSha256 = Get-Sha256 -Path $archivePath
-if (-not $SkipPinnedArchiveCheck -and $archiveSha256 -ne $metadata.prebuilt.sha256) {
-    throw "TDLib package hash $archiveSha256 does not match the pinned archive hash $($metadata.prebuilt.sha256)."
-}
 [System.IO.File]::WriteAllText(
     $checksumPath,
-    "$archiveSha256  $($metadata.prebuilt.asset)`n",
+    "$archiveSha256  $archiveName`n",
     [System.Text.UTF8Encoding]::new($false)
 )
 

@@ -1,52 +1,46 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { execSync } from "node:child_process";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, "..");
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(scriptDir, "..");
 const runtimeDirectory = path.resolve(rootDir, "src-tauri/tdlib");
 const licenseDirectory = path.resolve(runtimeDirectory, "licenses");
+const allowedRuntimeRoot = path.resolve(rootDir, "node_modules/@prebuilt-tdlib");
 
-if (!fs.existsSync(runtimeDirectory)) {
-  fs.mkdirSync(runtimeDirectory, { recursive: true });
+const { getTdjson } = await import("prebuilt-tdlib").catch((error) => {
+  throw new Error(
+    `Pinned TDLib runtime is unavailable; run npm ci before preparing TDLib: ${error.message}`,
+  );
+});
+
+const sourceBinaryPath = fs.realpathSync(getTdjson());
+const relativeSource = path.relative(allowedRuntimeRoot, sourceBinaryPath);
+if (
+  relativeSource.startsWith(`..${path.sep}`) ||
+  relativeSource === ".." ||
+  path.isAbsolute(relativeSource)
+) {
+  throw new Error("TDLib runtime resolved outside the locked @prebuilt-tdlib package.");
 }
-if (!fs.existsSync(licenseDirectory)) {
-  fs.mkdirSync(licenseDirectory, { recursive: true });
+
+if (!fs.statSync(sourceBinaryPath).isFile()) {
+  throw new Error(`TDLib runtime is not a regular file: ${sourceBinaryPath}`);
 }
 
-console.log(`[TDLib Bootstrap] Preparing TDLib native runtime for ${process.platform} (${process.arch})...`);
+fs.mkdirSync(runtimeDirectory, { recursive: true });
+fs.mkdirSync(licenseDirectory, { recursive: true });
 
-try {
-  // Install prebuilt-tdlib temporarily in node_modules if not present
-  try {
-    await import("prebuilt-tdlib");
-  } catch {
-    console.log("[TDLib Bootstrap] Installing prebuilt-tdlib helper...");
-    execSync("npm install --no-save prebuilt-tdlib", {
-      cwd: rootDir,
-      stdio: "inherit",
-    });
-  }
+const binaryFileName = path.basename(sourceBinaryPath);
+const targetBinaryPath = path.join(runtimeDirectory, binaryFileName);
+fs.copyFileSync(sourceBinaryPath, targetBinaryPath);
+console.log(`Prepared lockfile-pinned TDLib runtime: ${targetBinaryPath}`);
 
-  const { getTdjson } = await import("prebuilt-tdlib");
-  const sourceBinaryPath = getTdjson();
-  const binaryFileName = path.basename(sourceBinaryPath);
-  const targetBinaryPath = path.join(runtimeDirectory, binaryFileName);
-
-  fs.copyFileSync(sourceBinaryPath, targetBinaryPath);
-  console.log(`[TDLib Bootstrap] Successfully copied ${binaryFileName} to ${targetBinaryPath}`);
-
-  // Create a license notice if missing
-  const licenseFile = path.join(licenseDirectory, "TDLib-LICENSE_1_0.txt");
-  if (!fs.existsSync(licenseFile)) {
-    fs.writeFileSync(
-      licenseFile,
-      "Boost Software License - Version 1.0\nhttps://www.boost.org/LICENSE_1_0.txt\n",
-      "utf8",
-    );
-  }
-} catch (error) {
-  console.warn(`[TDLib Bootstrap] Warning: Could not auto-fetch Unix TDLib: ${error?.message || error}`);
-  console.warn("[TDLib Bootstrap] Continuing build; ensure TDLib is present if running natively.");
+const licenseFile = path.join(licenseDirectory, "TDLib-LICENSE_1_0.txt");
+if (!fs.existsSync(licenseFile)) {
+  fs.writeFileSync(
+    licenseFile,
+    "Boost Software License - Version 1.0\nhttps://www.boost.org/LICENSE_1_0.txt\n",
+    "utf8",
+  );
 }

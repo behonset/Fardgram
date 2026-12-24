@@ -7,6 +7,7 @@
 use base64::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     io::Read,
     net::{SocketAddr, TcpStream},
@@ -28,10 +29,10 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(90);
 const SINGBOX_VERSION: &str = "v1.11.4";
 const SINGBOX_WINDOWS_AMD64_URL: &str =
     "https://github.com/SagerNet/sing-box/releases/download/v1.11.4/sing-box-1.11.4-windows-amd64.zip";
-const SINGBOX_MIRROR_1: &str =
-    "https://ghproxy.net/https://github.com/SagerNet/sing-box/releases/download/v1.11.4/sing-box-1.11.4-windows-amd64.zip";
-const SINGBOX_MIRROR_2: &str =
-    "https://github.moeyy.xyz/https://github.com/SagerNet/sing-box/releases/download/v1.11.4/sing-box-1.11.4-windows-amd64.zip";
+const SINGBOX_ARCHIVE_SHA256: &str =
+    "8a681dbd6fa84f03d41e9e8637a8ff4df3d1d209556585ebf004b48325f9d70e";
+const SINGBOX_EXECUTABLE_SHA256: &str =
+    "6a96a3ec33560eda6c9d3260722c67838dd348d69a14c0e88108c29aef71397c";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -237,14 +238,14 @@ fn singbox_config_file_path(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn ensure_binary(runtime: &SingboxRuntime, path: &PathBuf) -> Result<(), String> {
-    const MIN_BINARY_BYTES: u64 = 8 * 1024 * 1024; // 8 MB floor for sing-box
-
     if path.exists() {
-        let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-        if size >= MIN_BINARY_BYTES {
+        let cached = std::fs::read(path)
+            .map_err(|error| format!("Cannot read cached sing-box binary: {error}"))?;
+        if sha256_matches(&cached, SINGBOX_EXECUTABLE_SHA256) {
             return Ok(());
         }
-        let _ = std::fs::remove_file(path);
+        std::fs::remove_file(path)
+            .map_err(|error| format!("Cannot remove unverified sing-box binary: {error}"))?;
     }
 
     download_binary(runtime, path)
@@ -259,25 +260,17 @@ fn download_binary(runtime: &SingboxRuntime, dest: &PathBuf) -> Result<(), Strin
 
     runtime.set_state(SingboxState::Downloading { progress: 10 });
 
-    let mirrors = [
-        SINGBOX_WINDOWS_AMD64_URL,
-        SINGBOX_MIRROR_1,
-        SINGBOX_MIRROR_2,
-    ];
-
-    let zip_bytes = mirrors
-        .iter()
-        .find_map(|url| {
-            client
-                .get(*url)
-                .send()
-                .ok()
-                .filter(|r| r.status().is_success())
-                .and_then(|r| r.bytes().ok())
-        })
-        .ok_or_else(|| {
-            "Unable to download sing-box core: all download mirrors failed. Please check your internet connection.".to_string()
-        })?;
+    let response = client
+        .get(SINGBOX_WINDOWS_AMD64_URL)
+        .send()
+        .and_then(reqwest::blocking::Response::error_for_status)
+        .map_err(|error| format!("Unable to download the official sing-box release: {error}"))?;
+    let zip_bytes = response
+        .bytes()
+        .map_err(|error| format!("Unable to read the sing-box release archive: {error}"))?;
+    if !sha256_matches(&zip_bytes, SINGBOX_ARCHIVE_SHA256) {
+        return Err("The sing-box release archive failed its pinned SHA-256 check.".to_string());
+    }
 
     runtime.set_state(SingboxState::Downloading { progress: 65 });
 
@@ -299,6 +292,9 @@ fn download_binary(runtime: &SingboxRuntime, dest: &PathBuf) -> Result<(), Strin
             })
         })
         .ok_or_else(|| "sing-box executable not found inside zip archive".to_string())?;
+    if !sha256_matches(&exe_bytes, SINGBOX_EXECUTABLE_SHA256) {
+        return Err("The sing-box executable failed its pinned SHA-256 check.".to_string());
+    }
 
     runtime.set_state(SingboxState::Downloading { progress: 90 });
 
@@ -315,6 +311,10 @@ fn download_binary(runtime: &SingboxRuntime, dest: &PathBuf) -> Result<(), Strin
 
     runtime.set_state(SingboxState::Downloading { progress: 100 });
     Ok(())
+}
+
+fn sha256_matches(data: &[u8], expected: &str) -> bool {
+    format!("{:x}", Sha256::digest(data)) == expected
 }
 
 fn wait_for_socks5_ready(port: u16) -> Result<(), String> {
@@ -337,6 +337,23 @@ fn wait_for_socks5_ready(port: u16) -> Result<(), String> {
         "sing-box failed to bind local SOCKS5 port {port} within {} seconds",
         STARTUP_PROBE_TIMEOUT.as_secs()
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn singbox_release_hashes_are_checked_exactly() {
+        assert!(sha256_matches(
+            b"sing-box pinned test",
+            "8be1db19e9a4a4dcff528570de3d4c91568f23bf18bb7f82ea95980be561a8af"
+        ));
+        assert!(!sha256_matches(
+            b"sing-box modified test",
+            "8be1db19e9a4a4dcff528570de3d4c91568f23bf18bb7f82ea95980be561a8af"
+        ));
+    }
 }
 
 pub fn test_node_latency(server: &str, port: u16, timeout_ms: u64) -> Result<u64, String> {

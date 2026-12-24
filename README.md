@@ -38,7 +38,7 @@
 
 **Fardgram** is a state-of-the-art, high-performance desktop client for **Telegram**. Combining the lightweight native speed of **Tauri 2 (Rust)** and the official **Telegram Database Library (TDLib)** with an ultra-responsive **React 19 + TypeScript** interface, Fardgram delivers a desktop messaging experience built for privacy enthusiasts, power users, and users living under strict internet censorship.
 
-Unlike standard Telegram clients, Fardgram embeds a full **Anti-Censorship & VPN sidecar engine** (Sing-box, V2Ray, VLESS Reality, MTProto Auto-Scanner), **real-time network telemetry graphs**, an **autonomous AI Co-pilot** with OSINT forensic tools, and **zero-telemetry, local DPAPI-encrypted storage**.
+Unlike standard Telegram clients, Fardgram embeds an **Anti-Censorship & VPN sidecar engine** (Sing-box, V2Ray, VLESS Reality, MTProto Auto-Scanner), local network diagnostics, an **AI Co-pilot** with OSINT tools, and Windows DPAPI protection for selected local credentials.
 
 ---
 
@@ -51,6 +51,8 @@ Unlike standard Telegram clients, Fardgram embeds a full **Anti-Censorship & VPN
 - **Auto-Failover System**: Seamlessly switches to the next healthy node when latency spikes or timeouts occur.
 - **Subscription Feed Ingestion**: One-click import for V2Ray and Sing-box subscription links with automatic node refresh.
 
+The TDLib runtime is pinned to upstream **v1.8.71**. Fardgram supports TDLib HTTP, SOCKS5, and MTProto proxy types, including MTProto secrets used for TLS camouflage and profile failover. TDLib's `proxyTypeWeb` requires a dedicated hidden-webview relay bridge with strict origin and path isolation; it is intentionally not exposed until that security-sensitive carrier lifecycle is implemented.
+
 ### 📊 2. Real-Time Network Telemetry & Node Monitor
 - **Live Bandwidth Meters**: Interactive SVG telemetry graphs tracking instant download/upload flows with peak throughput metrics.
 - **Connection Diagnostics**: Precision round-trip latency (RTT) tracking, jitter analysis, packet loss indicators, and session volume telemetry.
@@ -60,7 +62,6 @@ Unlike standard Telegram clients, Fardgram embeds a full **Anti-Censorship & VPN
 - **Smart Chat Summarizer**: Instantly digest dense group chats and channel posts into executive bullet points.
 - **Action Items & Task Extraction**: Automatically pull todos, meeting dates, deadlines, and deliverables from conversation history.
 - **OSINT Forensics & Security Audit**: Analyze links, sender credibility, channel legitimacy, and metadata risks.
-- **Dual Translation (FA ⇄ EN)**: Professional bilingual translation between Persian, English, and other languages.
 - **Bring Your Own Model (BYOK)**: Connect any OpenAI-compatible API (OpenAI, Claude, DeepSeek, Local Ollama, or vLLM).
 
 ### 🎨 4. Aesthetic Design & Theme Studio
@@ -80,9 +81,9 @@ Unlike standard Telegram clients, Fardgram embeds a full **Anti-Censorship & VPN
 - **Rich Forum Topics & Supergroups**: Dedicated topic view for massive communities with pinned threads, closed topics, and badge counts.
 - **Interactive Bots & Inline Keyboards**: Seamless bot execution with dynamic callback queries and custom inline button keyboards.
 
-### 🔒 6. Military-Grade Privacy & Local Security
-- **Local DPAPI Encryption**: Cryptographic keys, account metadata, proxy credentials, and cache indexes are encrypted using Windows DPAPI.
-- **Zero Third-Party Telemetry**: No tracking, no analytical scripts, no analytics telemetry sent outside your private TDLib session.
+### 🔒 6. Privacy & Local Security
+- **Windows DPAPI Protection**: Selected local credentials and configuration are encrypted with Windows DPAPI; this does not imply equivalent encryption on other platforms.
+- **No Analytics Telemetry**: No tracking or analytics beacons. Automatic translation and dashboard public-IP lookup are disabled. Explicitly invoked proxy checks may contact their configured test destination; the BYOK assistant sends content only to the API endpoint you configure.
 - **Live TDLib Event Stream**: Inspect every incoming and outgoing TDLib update event in real-time with developer-grade export tools.
 
 ---
@@ -184,7 +185,7 @@ Open `http://127.0.0.1:1420/` in your browser.
 
 ### 3. Native Desktop Development (Tauri 2 + TDLib)
 
-Fetch the pinned Windows x64 TDLib runtime binaries:
+Prepare the pinned TDLib runtime. Windows builds compile the pinned upstream source; Linux and macOS use the exact TDLib runtime packages pinned in `package-lock.json`.
 
 ```powershell
 npm run tdlib:fetch
@@ -213,9 +214,10 @@ npm run tauri dev
 | `npm run dev` | Starts the Vite development server with instant HMR |
 | `npm run build` | Compiles TypeScript and builds optimized production web bundle |
 | `npm run tauri dev` | Launches the native Tauri 2 desktop shell with live file watching |
+| `npm run tauri -- build --bundles msi` | Builds the Windows MSI installer (run on Windows with WiX installed) |
 | `npm run build:portable` | Builds a standalone, portable Windows x64 distribution under `artifacts/` |
-| `npm run publish:installer` | Generates official signed NSIS Windows installer package |
-| `npm run tdlib:fetch` | Downloads and cryptographically verifies pinned TDLib C++ binaries |
+| `npm run publish:installer` | Generates the official signed NSIS Windows installer package |
+| `npm run tdlib:fetch` | Builds the pinned upstream TDLib source on Windows |
 | `npm run tdlib:build` | Compiles TDLib from official source using MSVC and vcpkg |
 | `npm test` | Runs comprehensive Vitest unit test suite |
 | `npm run test:e2e` | Runs Playwright headless end-to-end integration test suite |
