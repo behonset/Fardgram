@@ -66,7 +66,7 @@ if ($LASTEXITCODE -ne 0 -or $currentCommit -ne $tdlibCommit) {
 & $vcpkg install "--x-manifest-root=$manifestDirectory" "--x-install-root=$vcpkgInstalled" --triplet x64-windows
 if ($LASTEXITCODE -ne 0) { throw "vcpkg dependency installation failed." }
 
-$gperf = Join-Path $vcpkgInstalled "x64-windows\usr\local\tools\gperf\gperf.exe"
+$gperf = Join-Path $vcpkgInstalled "x64-windows\tools\gperf\gperf.exe"
 if (-not (Test-Path -LiteralPath $gperf -PathType Leaf)) {
     throw "gperf was installed, but its executable was not found at $gperf"
 }
