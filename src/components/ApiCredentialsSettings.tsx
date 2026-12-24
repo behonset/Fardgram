@@ -413,7 +413,7 @@ export function ApiCredentialsSettings() {
               <Server size={18} />
             </div>
             <div className="api-telemetry-content">
-              <span className="api-telemetry-label">TDLib Dynamic Engine</span>
+              <span className="api-telemetry-label">TDLib Runner</span>
               <strong className="api-telemetry-value">
                 {info?.linked ? (
                   <span style={{ color: "var(--color-status-success, #10b981)" }}>
@@ -425,7 +425,7 @@ export function ApiCredentialsSettings() {
                   </span>
                 )}
               </strong>
-              <span className="api-telemetry-sub">Phase: {info?.tdlibState || "standby"}</span>
+              <span className="api-telemetry-sub">Auto-starts with the app connection · Phase: {info?.tdlibState || "standby"}</span>
             </div>
           </div>
 

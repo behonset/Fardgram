@@ -59,7 +59,7 @@ export function AuthorizationScreen({
   onOpenConnect,
   onBack,
 }: AuthorizationScreenProps) {
-  const [phoneMode, setPhoneMode] = useState(false);
+  const [phoneMode, setPhoneMode] = useState(true);
   const [primary, setPrimary] = useState("");
   const [secondary, setSecondary] = useState("");
   const [qrSecondsRemaining, setQrSecondsRemaining] = useState(QR_EXPIRY_SECONDS);

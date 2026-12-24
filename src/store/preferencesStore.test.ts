@@ -22,3 +22,19 @@ describe("local quote collapse preferences", () => {
     }
   });
 });
+
+describe("default theme preference", () => {
+  it("uses dark mode for fresh preferences and preserves a saved theme", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn() });
+    const { preferencesStore } = await import("./preferencesStore");
+    expect(preferencesStore.getState().themeId).toBe("fardgram-dark");
+
+    vi.resetModules();
+    vi.stubGlobal("localStorage", {
+      getItem: () => JSON.stringify({ themeId: "fardgram-light" }),
+      setItem: vi.fn(),
+    });
+    const { preferencesStore: restoredStore } = await import("./preferencesStore");
+    expect(restoredStore.getState().themeId).toBe("fardgram-light");
+  });
+});

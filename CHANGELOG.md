@@ -3,6 +3,13 @@
 Notable Fardgram changes are recorded here. Versions follow Semantic Versioning,
 with prerelease identifiers used for release candidates.
 
+## [1.1.1] - 2026-12-24
+
+### Changed
+- Phone-number authentication is now the initial sign-in flow; QR sign-in remains available from the phone screen.
+- Dark mode is now the default for fresh preferences. Existing saved theme choices are preserved.
+- Clarified in API settings that the native TDLib runner starts automatically with the app connection and exposed its current runner status.
+
 ## [1.1.0] - 2026-11-07
 
 ### Added

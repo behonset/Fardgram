@@ -145,7 +145,7 @@ const defaults: AppPreferences = {
   messageRowSpacing: 1,
   messageBubblePadding: 4,
   unreadBadgePosition: "right",
-  themeId: "fardgram-light",
+  themeId: "fardgram-dark",
   backgroundStyle: "plain",
   wallpaperId: "none",
   wallpaperBlur: 0,
