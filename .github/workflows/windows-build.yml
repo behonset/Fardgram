@@ -39,7 +39,7 @@ jobs:
         run: ./scripts/fetch-tdlib.ps1 -Jobs 4
 
       - name: Build Windows installers
-        run: npm run tauri -- build --target x86_64-pc-windows-msvc
+        run: npm run tauri -- build --target x86_64-pc-windows-msvc --config src-tauri/tauri.windows-artifact.conf.json
 
       - name: Collect installers and checksums
         shell: pwsh
